@@ -1,5 +1,6 @@
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import text
 
 from app.database import Base, engine
 from app import models
@@ -19,11 +20,13 @@ app = FastAPI(
     description="Backend API for the Hikmah Islamic Quizzes mobile application.",
     version="1.0.0"
 )
+
 app.include_router(auth_router)
 app.include_router(category_router)
 app.include_router(question_router)
 app.include_router(quiz_router)
 app.include_router(leaderboard_router)
+
 
 @app.get("/")
 def home():
@@ -35,16 +38,52 @@ def home():
 
 @app.get("/health")
 def health_check():
-    return {
-        "status": "healthy",
-        "application": "Hikmah Islamic Quizzes"
-    }
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+        return {
+            "status": "healthy",
+            "application": "Hikmah Islamic Quizzes",
+            "database": "connected"
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "status": "unhealthy",
+                "application": "Hikmah Islamic Quizzes",
+                "database": "disconnected"
+            }
+        )
 
 
 @app.get("/database-status")
 def database_status():
-    return {
-        "database": "SQLite",
-        "status": "connected",
-        "tables_created": True
-    }
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+        database_name = engine.dialect.name
+
+        return {
+            "database": (
+                "PostgreSQL"
+                if database_name == "postgresql"
+                else "SQLite"
+                if database_name == "sqlite"
+                else database_name
+            ),
+            "status": "connected",
+            "tables_created": True
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "database": engine.dialect.name,
+                "status": "disconnected"
+            }
+        )

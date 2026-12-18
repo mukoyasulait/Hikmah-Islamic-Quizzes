@@ -1,32 +1,61 @@
 
+import os
 from pathlib import Path
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-# Store the database inside the backend folder
+
+# Locate the backend folder
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATABASE_URL = f"sqlite:///{BASE_DIR / 'hikmah.db'}"
 
-# SQLite connection configuration
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
-)
+# Load environment variables from backend/.env
+load_dotenv(BASE_DIR / ".env")
 
-# Creates database sessions
+# Use PostgreSQL when DATABASE_URL is provided.
+# Otherwise, use the existing local SQLite database.
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if DATABASE_URL:
+    # Render may provide the older postgres:// format.
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace(
+            "postgres://",
+            "postgresql://",
+            1
+        )
+else:
+    DATABASE_URL = f"sqlite:///{BASE_DIR / 'hikmah.db'}"
+
+
+# Configure the database connection
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False}
+    )
+else:
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True
+    )
+
+
+# Create database sessions
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
     bind=engine
 )
 
+
 # Base class for all database models
 class Base(DeclarativeBase):
     pass
 
 
-# Provides a database session to API endpoints
+# Provide database sessions to API endpoints
 def get_db():
     db = SessionLocal()
     try:
